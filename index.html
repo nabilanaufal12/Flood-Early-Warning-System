@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard IuS - Peringatan Banjir Rob</title>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            text-align: center;
+            padding: 50px 20px;
+            color: #333;
+        }
+        h1 { color: #2c3e50; }
+        p.subtitle { color: #7f8c8d; margin-bottom: 40px; }
+        
+        /* Desain Kotak Utama & Kotak Tabel (Floating Style) */
+        .card {
+            background: white;
+            max-width: 400px;
+            margin: 0 auto;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            transition: 0.3s;
+        }
+
+        .tabel-card {
+            background: white;
+            max-width: 500px;
+            margin: 30px auto;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        
+        /* Desain Angka dan Status */
+        .jarak-teks { font-size: 24px; margin-bottom: 10px; }
+        .angka { font-size: 48px; font-weight: bold; color: #2980b9; }
+        
+        .status-box {
+            display: inline-block;
+            margin-top: 20px;
+            padding: 10px 30px;
+            border-radius: 50px;
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+            background-color: #bdc3c7; /* Warna default */
+        }
+        
+        /* Warna Dinamis */
+        .bg-aman { background-color: #27ae60 !important; }
+        .bg-waspada { background-color: #f39c12 !important; }
+        .bg-bahaya { background-color: #c0392b !important; }
+
+        /* Desain Tabel Tabel */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: center;
+            border-bottom: 1px solid #ecf0f1;
+        }
+        th {
+            background-color: #f8f9fa;
+            color: #2c3e50;
+            font-weight: 600;
+        }
+        tr:hover { background-color: #f9fbfc; }
+    </style>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+</head>
+<body>
+
+    <h1>Sistem Peringatan Dini Banjir Rob</h1>
+    <p class="subtitle">Live Monitoring Berbasis Internet of Things (IuS) - UMRAH</p>
+
+    <div class="card">
+        <div class="jarak-teks">Jarak Permukaan Air:</div>
+        <div><span class="angka" id="nilai-jarak">0</span> cm</div>
+        
+        <div class="status-box" id="kotak-status">
+            MEMUAT...
+        </div>
+    </div>
+
+    <div class="tabel-card">
+        <h3 style="margin-top: 0; color: #2c3e50;">Log Pemantauan Terakhir</h3>
+        <table id="tabel-log">
+            <thead>
+                <tr>
+                    <th>Waktu (WIB)</th>
+                    <th>Jarak (cm)</th>
+                </tr>
+            </thead>
+            <tbody id="isi-log">
+                </tbody>
+        </table>
+    </div>
+
+    <script>
+        // --- 1. KONFIGURASI FIREBASE ---
+        const firebaseConfig = {
+            databaseURL: "https://monitoring-banjir-rob-default-rtdb.asia-southeast1.firebasedatabase.app" 
+        };
+
+        // --- 2. INISIALISASI ---
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // --- 3. MENGAMBIL DATA JARAK SECARA REAL-TIME ---
+        db.ref('/BanjirRob/Jarak').on('value', (snapshot) => {
+            const dataJarak = snapshot.val();
+            document.getElementById('nilai-jarak').innerText = dataJarak;
+        });
+
+        // --- 4. MENGAMBIL DATA STATUS & MENGUBAH WARNA ---
+        db.ref('/BanjirRob/Status').on('value', (snapshot) => {
+            const dataStatus = snapshot.val();
+            const kotakStatus = document.getElementById('kotak-status');
+            
+            kotakStatus.innerText = dataStatus;
+            kotakStatus.classList.remove('bg-aman', 'bg-waspada', 'bg-bahaya');
+
+            if (dataStatus === "AMAN") {
+                kotakStatus.classList.add('bg-aman');
+            } else if (dataStatus === "WASPADA") {
+                kotakStatus.classList.add('bg-waspada');
+            } else if (dataStatus === "BAHAYA") {
+                kotakStatus.classList.add('bg-bahaya');
+            }
+        });
+
+        // --- 5. LOGIKA BARU: MENGAMBIL DATA RIWAYAT (LOG) ---
+        // limitToLast(5) artinya kita hanya mengambil 5 data terbaru agar tabel tidak kepanjangan
+        db.ref('/Riwayat').limitToLast(5).on('value', (snapshot) => {
+            const tabelIsi = document.getElementById('isi-log');
+            
+            // Kosongkan isi tabel sebelum memasukkan data baru
+            tabelIsi.innerHTML = ""; 
+
+            // Looping (perulangan) untuk setiap data yang ditarik dari database
+            snapshot.forEach((childSnapshot) => {
+                const data = childSnapshot.val();
+                
+                // Mengubah format waktu "Unix Timestamp" dari ESP32 menjadi format jam yang bisa dibaca (HH:MM:SS)
+                const waktu = new Date(data.Waktu * 1000).toLocaleTimeString('id-ID');
+                
+                // Membuat struktur HTML untuk baris baru (<tr>) dan kolom (<td>)
+                const barisBaru = `
+                    <tr>
+                        <td>${waktu}</td>
+                        <td>${data.Jarak}</td>
+                    </tr>
+                `;
+                
+                // afterbegin = Menambahkan baris baru di posisi paling atas tabel
+                tabelIsi.insertAdjacentHTML('afterbegin', barisBaru);
+            });
+        });
+    </script>
+
+</body>
+</html>
